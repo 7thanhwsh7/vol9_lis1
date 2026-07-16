@@ -1651,12 +1651,28 @@ function getDisplayTestName() {
   return CONFIG.DISPLAY_TEST_NAME || CONFIG.TEST_NAME.replace(/_/g,' ').toUpperCase();
 }
 
+function getSplitAnswerMap() {
+  const split = {};
+
+  Object.entries(state.answers).forEach(([key, val]) => {
+    if (CONFIG.DUAL_GROUPS.includes(key) && Array.isArray(val)) {
+      const [a, b] = key.split('-');
+      split[a] = val[0] || '';
+      split[b] = val[1] || '';
+    } else {
+      split[key] = val;
+    }
+  });
+
+  return split;
+}
+
 /* ─────────────────────────────────────────────────────────────
    STATE
    ───────────────────────────────────────────────────────────── */
 let state = {
   name: '', cls: '',
-  answers: {},      // { "1":"answer", "19-20":["A","C"], ... }
+  answers: {},      // { "1":"answer", "25-26":["B","E"], ... }
   flags: {},        // { "1": true, ... }
   submitted: false,
   score: 0,
@@ -1943,7 +1959,7 @@ function saveSubmitState() {
   try {
     localStorage.setItem(SUBMIT_KEY(), JSON.stringify({
       score:   state.score,
-      answers: state.answers,
+      answers: getSplitAnswerMap(),
     }));
     // Keep answer data but mark as done — no need to clear mid-exam save
   } catch(e) {}
@@ -2073,15 +2089,10 @@ function openFlagPanel() {
 }
 
 function getDisplayAnswer(n) {
-  const dualKey = CONFIG.DUAL_GROUPS.find(g => {
-    const [a,b] = g.split('-').map(Number);
-    return Number(n) === a || Number(n) === b;
-  });
-  if (dualKey) {
-    const arr = state.answers[dualKey];
-    return arr && arr.length ? arr.join(', ') : '';
-  }
-  return state.answers[String(n)] || '';
+  const split = getSplitAnswerMap();
+  const ans = split[String(n)];
+  if (Array.isArray(ans)) return ans.join(', ');
+  return ans || '';
 }
 
 function goToFlaggedQ(n) {
@@ -2197,18 +2208,10 @@ async function submitExam() {
   try { localStorage.removeItem(TIMER_KEY()); } catch(e) {}
 
   // Build flat answers object (numeric keys 1–40)
+  const splitAnswers = getSplitAnswerMap();
   const flatAnswers = {};
   for (let i = 1; i <= CONFIG.TOTAL_Q; i++) {
-    const dualKey = CONFIG.DUAL_GROUPS.find(g => {
-      const [a,b] = g.split('-').map(Number);
-      return i === a || i === b;
-    });
-    if (dualKey) {
-      const arr = state.answers[dualKey] || [];
-      flatAnswers[String(i)] = arr.join('/');
-    } else {
-      flatAnswers[String(i)] = state.answers[String(i)] || '';
-    }
+    flatAnswers[String(i)] = splitAnswers[String(i)] || '';
   }
 
   const params = new URLSearchParams({
